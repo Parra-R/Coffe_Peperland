@@ -1,11 +1,6 @@
-# Dependencias
-node_modules/
-
-# Variables de entorno (secretos)
-.env
-
-# Logs
-*.log
-
-# Sistema
-.DS_Store
+*.env
+*node_module
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local

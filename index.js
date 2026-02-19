@@ -1,16 +1,16 @@
-// Importa las bases de datos
-import dotenv from 'dotenv' // Datos sensibles
-import { MongoClient, ObjectId, ServerApiVersion } from 'mongodb' // Telefono para llamar a mongodb
-import express from 'express' // Puente de comunicación
+// Refactorización del código
+import express from 'express'
+import dotenv from 'dotenv'
+import { MongoClient, ServerApiVersion, ObjectId } from 'mongodb'
 
 dotenv.config();
 
 const app = express();
+app.use(express.json()); // Leer JSON
 const PORT = 3000;
 
 const uri = process.env.MONGO_DB_URI;
 
-// Copiar y pegar siempre
 const client = new MongoClient(uri, {
     serverApi: {
         version: ServerApiVersion.v1,
@@ -19,100 +19,100 @@ const client = new MongoClient(uri, {
     }
 })
 
-/**/
-
-// GET - obtener datos
-
-app.get('/posts', async (req, res) => {
+// MIDDLEWARE DE CONEXIÓN
+const connectDB = async (req, res, next) => {
     try {
-        await client.connect(); // Establecer la conexión
-        const database = client.db("Coffe_Peperland") // Seleccionar Base de datos
-        const posts = database.collection("Productos") // Seleccionar colección
-        const list = await posts.find({}).toArray(); // Trae todos los documentos de la colección en formato array
-        res.json({success:true, data: list}) // Convierte en json
-
+        await client.connect(); // Abre la conexión
+        req.db = client.db('Coffe_Peperland'); // Guarda la base de datos en el request
+        req.products = req.db.collection('Productos'); // Guarda la colección en el request
+        console.log("Middleware: Conectado a MongoDB"); 
+        next(); // Si funciona, que pase al siguiente paso
     } catch (error) {
-        res.status(500).json({success:false, error: error.message}) // Error 500 manda mensage de error
+        console.error("Error en la conexión a Mongo", error.message)
+        res.status(500).json({success: false, error: "Error en la conexión"})
+}}
 
-    } finally{
-        await client.close() // Cierra la conexión
-    }
-
-}) // Path/ dirección/ ruta
-
-
-// POST - Crear datos
-
-app.post('/post', express.json(), async (req, res) => {
-    try {
-        await client.connect(); // Establecer la conexión
-        const database = client.db("Coffe_Peperland") // Seleccionar Base de datos
-        const posts = database.collection("Productos") // Seleccionar colección
-        const result = await posts.insertOne(req.body)
-        res.json({success:true, insertId: result.insertedId}) // Convierte en json
-        }        
-    catch(error){
-        res.status(500).json({success:false, error: error.message}) // Error 500 manda mensage de error
-    }
-    finally{
-        await client.close() // Cierra la conexión
-    }
-})
-
-// UPDATE - Actualizar datos
-
-app.put('/posts/:id',express.json(), async (req ,res) => {
-    try {
-        await client.connect(); // Establecer la conexión
-        const database = client.db("Coffe_Peperland") // Seleccionar Base de datos
-        const posts = database.collection("Productos") // Seleccionar colección
-
-        const result = await posts.updateOne(
-            { _id: new ObjectId(req.params.id) },
-            { $set: req.body } // Actualiza solo los cambios elegidos según el requestBody
-        );
-
-        if (result.matchedCount === 0) {
-            res.status(404).json({success: false, message: "Producto no encontrado"})
-        } else {
-            res.json({success: true, message: "Se actualizo el registro", modifiedCount: result.modifiedCount})
-        }
-
-    } catch (error) {
-        res.status(500).json({success:false, error: error.message}) // Error 500 manda mensage de error
-
-    } finally {
-        await client.close() // Cierra la conexión
-    }
-})
-
-// DELETE - Borrar datos
-
-app.delete('/posts/:id', async (req, res) => {
-    try {
-        await client.connect(); // Establecer la conexión
-        const database = client.db("Coffe_Peperland") // Seleccionar Base de datos
-        const posts = database.collection("Productos") // Seleccionar colección
-
-        const result = await posts.deleteOne({
-            _id: new ObjectId(req.params.id)
-        })
-
-        if(result.deletedCount === 0){
-            res.status(404).json({success: true, message: "Producto no encontrado, vayase señor Cuesta"})
-        } else{
-            res.json({success: true, message: "Registro eliminado eliminado", deletedCount: result.deletedCount}
-            )
-        } 
+// MIDDLEWARE DE CERRAR LA CONEXION
+const closeDB = (req, res, next) => {
+    res.on('finish', async()=>{ // on -> espera a que la respuesta salga
+        try {
+            await client.close();
+            console.log("Middleware: Conexión cerrada")
         } catch (error) {
-        res.status(500).json({success:false, error: error.message}) // Error 500 manda mensage de error
-
-        } finally{
-        await client.close() // Cierra la conexión
-
+            console.error("Error cerrando la conexión", error.message)
         }
+    })
+    next(); // Indiferente de si funciona o no try/catch
+}
+
+// GET
+
+app.get('/products', connectDB, closeDB, async (req, res)=>{
+    try {
+        const list = await req.products.find({}).toArray();
+        res.json({success:true, data: list})
+    } catch (error) {
+        res.status(500).json({success: false, error: error.message})
+    }
 })
+
+
+
+// POST
+
+app.post('/products', connectDB, closeDB, async (req, res)=>{
+    try {
+        const result = await req.products.insertOne(req.body);
+        res.json({success:true, message: "Producto creado", insertID: result.insertID})
+    } catch (error) {
+        res.status(500).json({success: false, error: error.message})
+    }
+})
+
+// PUT
+
+app.put('/products/:id', connectDB, closeDB, async (req, res)=>{
+    try {
+        const result = await req.products.updateOne({_id: new ObjectId(req.params)},
+        { $set: req.body }
+    )
+        if (result.matchedCount === 0) {
+            res.status(404).json({success: false, message: "Producto no encontrado"})    
+
+        } else {
+            res.json({success:true, message: "Producto actualizado", modifiedCount: modifiedCount})
+        }
+    } catch (error) {
+        res.status(500).json({success: false, error: error.message})
+
+    }
+})
+
+// DELETE
+
+app.delete('/products/:id', connectDB, closeDB, async (req, res)=>{
+    try {
+        const result = await req.products.deleteOne({_id: new ObjectId(req.params.id)})
+        if (result.deleteCount === 0) {
+            res.status(404).json({success: false, message: "Producto a borrar no encontrado"})       
+
+        } else {
+            res.json({success:true, message: "Producto eliminado", deleteCount: deleteCount})
+        }
+    } catch (error) {
+        res.status(500).json({success: false, error: error.message})
+
+    }
+})
+
+// LISTEN
 
 app.listen(PORT, ()=>{
-    console.log(`Servidor corriendo en http://localhost:${PORT}`)
-})      // Mensage en consola del puerto
+    console.log(`🚀 Servidor CRUD corriendo en http://localhost:${PORT}`)
+    console.log(`GET        .../products        - Obtener todos los productos`)
+    console.log(`POST       .../products        - Actualizar los productos`)
+    console.log(`PUT        .../products/:id    - Modificar los productos`)
+    console.log(`DELETE     .../products/:id    - Borrar los productos`)
+
+})
+

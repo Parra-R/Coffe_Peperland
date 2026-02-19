@@ -14,5 +14,13 @@
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "mongodb": "^7.1.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Parra-R/Coffe_Peperland.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Parra-R/Coffe_Peperland/issues"
+  },
+  "homepage": "https://github.com/Parra-R/Coffe_Peperland#readme"
 }
